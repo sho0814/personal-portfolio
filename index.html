@@ -10,6 +10,7 @@
     <title>설호 | 포트폴리오</title>
     <link rel="icon" href="assets/icon.png" type="image/png" />
     <link rel="stylesheet" href="css/style.css" />
+    <script src="js/guestbook-api.js" defer></script>
     <script src="js/app.js" defer></script>
   </head>
   <body>
@@ -193,38 +194,34 @@
       >
         <h2 id="guestbook-title">방명록</h2>
         <div class="guest-panel">
-          <p id="guest-note" class="notice">
-            이번 주차에는 방명록 입력 화면만 제공하며, 작성한 내용은 저장되지
-            않습니다.
-          </p>
-          <div
-            class="guest-fields"
-            role="group"
-            aria-label="방명록 작성 미리보기"
-            aria-describedby="guest-note"
-          >
+          <form id="guest-form" class="guest-fields" aria-label="방명록 작성">
             <label for="guest-name">이름</label>
             <input
               id="guest-name"
               type="text"
               placeholder="이름 또는 별명"
               autocomplete="off"
+              required
+              maxlength="20"
             />
             <label for="guest-message">메시지</label>
             <textarea
               id="guest-message"
               rows="4"
               placeholder="남기고 싶은 메시지"
+              required
+              maxlength="300"
             ></textarea>
-            <button
-              class="button"
-              type="button"
-              disabled
-              aria-describedby="guest-note"
-            >
-              등록 · 저장 미구현
-            </button>
-          </div>
+            <button class="button primary" type="submit">등록</button>
+            <p id="guest-submit-status" class="guest-status" role="status"></p>
+          </form>
+          <section class="guest-entries" aria-labelledby="guest-entries-title">
+            <h3 id="guest-entries-title">남겨진 글</h3>
+            <p id="guest-list-status" class="guest-status" role="status"></p>
+            <ul id="guest-list" class="guest-list"></ul>
+            <button id="guest-retry" class="button guest-secondary" type="button" hidden>다시 조회</button>
+            <button id="guest-more" class="button guest-secondary" type="button" hidden>더 보기</button>
+          </section>
         </div>
       </section>
     </main>
