@@ -28,6 +28,25 @@ API Key를 Git에서 제외해도 브라우저의 네트워크 도구에서 설�
 
 배포할 때 `index.html`, `css/style.css`, `js/app.js`, `js/guestbook-api.js`, 별도로 준비한 `js/guestbook-config.local.json`, `assets/icon.png`를 기존 상대 경로에 맞춰 업로드합니다. 예시 설정과 `infra/`는 정적 사이트 실행에 필요하지 않습니다.
 
+### AWS 재배포 절차
+
+1. `portfolio` 프로필의 인증과 기본 리전 `ap-northeast-2`를 확인합니다. 아래 명령은 `aws`가 PATH에 있다고 가정합니다. Windows에서 경로를 직접 지정할 때는 `& 'C:/Program Files/Amazon/AWSCLIV2/aws.exe'`를 사용합니다.
+2. 기존 버킷 `amzn-s3-personal-portfolio-383418747790-ap-northeast-2-an`에 위 6개 파일만 업로드합니다. 아래 예시처럼 각 파일의 상대 경로를 객체 키로 사용합니다. HTML, CSS, JavaScript, JSON, PNG에는 각각 `text/html; charset=utf-8`, `text/css; charset=utf-8`, `text/javascript; charset=utf-8`, `application/json`, `image/png`를 지정합니다. 설정 JSON에는 `Cache-Control: no-store`를 지정합니다.
+3. 업로드가 모두 성공하면 기존 CloudFront 배포에서 `/*`를 무효화하고 완료까지 기다립니다. 배포 URL에서 정적 파일과 방명록 흐름을 확인합니다.
+
+```powershell
+aws s3api put-object --profile portfolio --region ap-northeast-2 --bucket amzn-s3-personal-portfolio-383418747790-ap-northeast-2-an --key index.html --body index.html --content-type 'text/html; charset=utf-8' --cache-control no-cache --expected-bucket-owner 383418747790
+
+$invalidationId = aws cloudfront create-invalidation --profile portfolio --distribution-id E2MY3JQFQ8TRPC --paths '/*' --query 'Invalidation.Id' --output text
+aws cloudfront wait invalidation-completed --profile portfolio --distribution-id E2MY3JQFQ8TRPC --id $invalidationId
+```
+
+### 3주차 배포 결과
+
+2026-11-29에 프런트엔드 커밋 `16efbfba79f24949637d437aaf15cc3252a0b24f` 기준으로 6개 파일을 배포했습니다. CloudFront 캐시 무효화 `I2NUS4HCNLDYKPI31SQOYQA50X`가 완료됐습니다. [배포 사이트](https://dzzl836s5x596.cloudfront.net/)
+
+CloudFront에서 6개 파일 모두 HTTP 200과 예상 Content-Type을 반환했습니다. 실제 방명록 등록, 등록 직후 목록 갱신, 새로고침 후 재조회, 최신순 정렬 및 더 보기(10건 → 12건)를 확인했습니다. 버킷의 Public Access Block 4개 항목이 활성화되어 있었고, S3의 HTML 및 설정 JSON에 대한 익명 직접 요청은 HTTP 403을 반환했습니다.
+
 ## 내용 수정
 
 - `index.html`에서 이름, 소개, 프로젝트, 연락처를 수정할 수 있습니다. 이름을 바꾸면 브라우저 탭에 표시되는 제목도 함께 수정합니다.
