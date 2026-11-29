@@ -1,0 +1,24 @@
+type GuestbookEntry {
+  id: ID!
+  name: String!
+  message: String!
+  createdAt: AWSDateTime!
+}
+
+input CreateGuestbookEntryInput {
+  name: String!
+  message: String!
+}
+
+type GuestbookEntryPage {
+  items: [GuestbookEntry!]!
+  nextToken: String
+}
+
+type Query {
+  listGuestbookEntries(nextToken: String): GuestbookEntryPage!
+}
+
+type Mutation {
+  createGuestbookEntry(input: CreateGuestbookEntryInput!): GuestbookEntry!
+}
