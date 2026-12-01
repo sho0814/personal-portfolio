@@ -3,3 +3,4 @@ Thumbs.db
 Desktop.ini
 __pycache__/
 /js/guestbook-config.local.json
+/DEBUG_LOG.md

@@ -1,54 +1,129 @@
 # 자기소개 웹앱
 
-HTML5, CSS3, Vanilla JavaScript로 만든 반응형 원페이지 포트폴리오입니다. 설치와 빌드 없이 실행할 수 있습니다.
+![HTML5](https://img.shields.io/badge/Frontend-HTML5%20%7C%20CSS3%20%7C%20JavaScript-5030ba)
+![AWS AppSync](https://img.shields.io/badge/Backend-AWS%20AppSync-232f3e)
+![Amazon DynamoDB](https://img.shields.io/badge/Database-Amazon%20DynamoDB-4053d6)
 
-## 로컬 실행
+## 1. 프로젝트 소개
 
-1. `js/guestbook-config.example.json`을 `js/guestbook-config.local.json`으로 복사하고 `apiKey`에 AppSync API Key를 입력합니다. 로컬 설정은 Git에서 제외됩니다.
-2. 프로젝트 폴더에서 아래 명령을 실행하고 브라우저에서 `http://127.0.0.1:8000/`을 엽니다. 방명록 설정을 HTTP로 읽으므로 파일을 직접 여는 대신 이 주소를 사용합니다. 서버는 터미널에서 `Ctrl+C`로 종료합니다.
+자기소개와 프로젝트 경험을 한 페이지에서 보여주는 반응형 포트폴리오입니다. 몸짱토큰과 어셈블록의 참여 경험을 소개하고, 방문자가 로그인 없이 메시지를 남길 수 있도록 방명록을 연결했습니다.
+
+## 2. 배포 사이트 URL
+
+**[자기소개 웹앱 열기](https://dzzl836s5x596.cloudfront.net/)**
+
+## 3. 주요 기능
+
+- 메뉴에서 소개, 프로젝트, 연락처, 방명록으로 이동하며 현재 섹션을 확인할 수 있습니다.
+- 프로젝트 카드의 상세 내용을 펼쳐 기여 내용, 기술, 관련 저장소를 확인할 수 있습니다.
+- 방문자는 이름과 메시지를 등록하고, 한국 시간으로 표시된 방명록을 최신순으로 조회할 수 있습니다.
+- 방명록은 최대 10건씩 표시하며, 다음 페이지가 있을 때 **더 보기**를 제공합니다.
+
+## 4. 기술 스택
+
+| 구분 | 기술 |
+| --- | --- |
+| Frontend | HTML5, CSS3, Vanilla JavaScript, Fetch API |
+| Backend | AWS AppSync, GraphQL, `APPSYNC_JS` 리졸버 |
+| Database | Amazon DynamoDB |
+| Infrastructure | Amazon S3, Amazon CloudFront, CloudFront OAC, AWS IAM |
+| Development Tools | Git, GitHub, GitHub CLI, AWS CLI, Python 로컬 HTTP 서버 |
+
+## 5. 시스템 아키텍처
+
+정적 파일은 CloudFront가 S3에서 가져옵니다. 브라우저는 방명록 요청을 AppSync에 직접 보내고, AppSync 리졸버는 데이터 소스의 IAM 서비스 역할을 통해 DynamoDB를 사용합니다.
+
+```mermaid
+flowchart LR
+    Browser["사용자 브라우저"]
+
+    subgraph Static["정적 웹사이트 제공"]
+        CDN["Amazon CloudFront"]
+        S3["비공개 Amazon S3 버킷"]
+        CDN -->|"OAC로 서명한 원본 요청"| S3
+    end
+
+    subgraph Guestbook["방명록 처리"]
+        API["AWS AppSync · GraphQL"]
+        Resolver["APPSYNC_JS 리졸버"]
+        Role["AppSync 데이터 소스 IAM 서비스 역할"]
+        DB["Amazon DynamoDB · Guestbook"]
+        API --> Resolver
+        Resolver --> Role
+        Role -->|"PutItem · Query"| DB
+    end
+
+    Browser -->|"HTTPS · 정적 파일 요청"| CDN
+    Browser -->|"HTTPS · GraphQL · API Key"| API
+```
+
+## 6. 프로젝트 디렉터리 구조
+
+```text
+.
+├── .gitignore
+├── README.md
+├── index.html
+├── assets/
+│   └── icon.png
+├── css/
+│   └── style.css
+├── js/
+│   ├── app.js
+│   ├── guestbook-api.js
+│   └── guestbook-config.example.json
+└── infra/
+    ├── README.md
+    ├── schema.graphql
+    └── resolvers/
+        ├── createGuestbookEntry.js
+        └── listGuestbookEntries.js
+```
+
+실제 API 연결 설정인 `js/guestbook-config.local.json`과 디버깅 기록인 `DEBUG_LOG.md`는 로컬에서 관리합니다.
+
+## 7. 방명록 기능 구현
+
+| 항목 | 구현 |
+| --- | --- |
+| 등록 | GraphQL Mutation `createGuestbookEntry`에 이름과 메시지를 variables로 전달합니다. 서버에서 ID와 UTC 작성 시각을 생성하고 DynamoDB `PutItem`으로 저장합니다. |
+| 입력값 검증 | 브라우저와 리졸버에서 양끝 공백을 제거한 뒤 이름 1~20자, 메시지 1~300자를 확인합니다. 빈 값과 공백만 입력한 값은 거부합니다. |
+| PK·SK 설계 | 파티션 키 `pk`는 `GUESTBOOK`으로 고정하고, 정렬 키 `sk`에는 `createdAt#id`를 저장합니다. |
+| 최신순 조회 | GraphQL Query `listGuestbookEntries`가 같은 파티션을 DynamoDB `Query`로 역순 조회합니다. 화면에는 작성 시각을 한국 시간으로 표시합니다. |
+| 페이지네이션 | 한 번에 최대 10건을 조회합니다. **더 보기**가 직전 응답의 `nextToken`을 보내고 다음 결과를 기존 목록에 추가합니다. 토큰이 없으면 버튼을 숨깁니다. |
+
+등록 처리 중에는 중복 제출을 막습니다. 등록에 성공하면 입력창을 비우고 목록을 다시 조회합니다. 등록에 실패하면 입력값을 유지합니다.
+
+## 8. 보안 설계
+
+- **정적 파일 접근** — S3 퍼블릭 액세스를 차단하고 CloudFront OAC가 서명한 요청으로 정적 파일을 제공합니다.
+- **IAM 최소 권한** — AppSync 서비스 역할의 DynamoDB 권한은 방명록 테이블에 대한 `dynamodb:PutItem`과 `dynamodb:Query`로 한정합니다.
+- **XSS 방지** — 작성자 이름과 메시지는 `textContent`로 렌더링합니다.
+- **공개 API Key의 한계** — Git에서 키를 제외해도 브라우저에 전달되는 설정 파일과 요청 헤더에서는 키를 볼 수 있습니다. 방문자는 화면을 거치지 않고 허용된 API를 직접 호출할 수 있으며, 키 자체로 방문자 식별이나 스팸 방지를 할 수 없습니다. AWS IAM 자격 증명은 브라우저에 전달하지 않습니다.
+
+## 9. 로컬 실행 방법
+
+1. [예시 설정](js/guestbook-config.example.json)을 `js/guestbook-config.local.json`으로 복사하고 본인의 AppSync API Key를 입력합니다.
+2. 프로젝트 루트에서 아래 명령을 실행한 뒤 브라우저에서 `http://127.0.0.1:8000/`을 엽니다.
 
 ```powershell
 python -m http.server 8000 --bind 127.0.0.1
 ```
 
-## 테스트
+## 10. 개발 및 배포 결과
 
-- 메뉴의 Home, 소개, 프로젝트, 연락처, 방명록을 각각 눌러 해당 섹션으로 이동하는지 확인합니다. 브라우저 뒤로 가기로 메뉴 표시가 돌아오는지도 확인합니다.
-- 각 프로젝트의 ‘상세 보기’를 눌러 기간, 역할, 기술, 결과를 펼치고 다시 접습니다. 키보드에서는 Tab으로 이동하고 Enter로 열거나 닫을 수 있습니다.
-- 방명록을 등록하고 입력창 초기화, 목록 갱신, 새로고침 후 기록 유지, 한국 시간 표시를 확인합니다.
-- 글이 11개 이상이면 **더 보기**로 다음 페이지를 불러오고 마지막 페이지에서 버튼이 사라지는지 확인합니다.
-- 공백으로만 작성하면 제출이 차단되는지 확인합니다. 네트워크를 끊어 저장 실패 시 입력이 유지되고 조회 실패 시 재시도가 가능한지 확인합니다.
-- 브라우저 개발자 도구에서 폭을 320px로 줄여 메뉴, 프로젝트 카드, 방명록이 화면 안에 배치되는지 확인합니다.
+2026년 11월 29일, 기존 S3와 CloudFront 환경에 3주차 MVP를 재배포했습니다.
 
-## 방명록 API와 배포
+| 검증 항목 | 결과 |
+| --- | --- |
+| 정적 사이트 배포 | 정적 파일 6개를 업로드하고 CloudFront 캐시 무효화 완료를 확인했습니다. HTTPS에서 파일 모두 HTTP `200`과 예상 Content-Type을 반환했습니다. |
+| 포트폴리오 화면 | 메뉴 이동과 프로젝트 상세 펼치기를 확인했습니다. Chrome의 320px 모바일 뷰포트에서 가로 넘침이 없었습니다. |
+| 방명록 저장·조회 | 초기 조회, 등록 직후 갱신, 새로고침 후 재조회, 최신순 정렬을 실제 AppSync 연동으로 확인했습니다. |
+| 페이지네이션 | 최초 10건이 **더 보기** 클릭 후 12건으로 늘었고 마지막 페이지에서 버튼이 숨겨졌습니다. |
+| 입력·오류 처리 | 배포 사이트에서 공백과 길이 초과 입력이 차단됐습니다. 로컬 브라우저의 모의 응답으로 등록 실패 시 입력 유지, 조회 재시도, 사용자 입력의 텍스트 렌더링을 확인했습니다. |
+| S3 접근 제어 | 퍼블릭 액세스 차단 옵션 4개가 활성화되어 있었으며, HTML과 설정 JSON에 대한 익명 S3 직접 요청은 HTTP `403`을 반환했습니다. |
 
-브라우저에서 AppSync GraphQL 엔드포인트로 `fetch` POST 요청을 보냅니다. 입력과 페이지 토큰은 GraphQL variables로, AppSync API Key는 `x-api-key` 헤더로 전달합니다. 콘솔 설정과 스키마는 [인프라 안내](infra/README.md)를 참고합니다.
+## 11. 관련 문서
 
-API Key를 Git에서 제외해도 브라우저의 네트워크 도구에서 설정 파일과 요청 헤더를 볼 수 있습니다. 키를 가진 방문자는 사이트 화면을 거치지 않고 공개 조회와 등록 API를 호출할 수 있습니다. 이 키는 방문자별 인증이나 스팸 방지를 제공하지 않으며 키가 만료되면 방명록이 작동하지 않습니다. IAM 액세스 키와 시크릿 키를 브라우저 설정에 넣지 않습니다.
-
-배포할 때 `index.html`, `css/style.css`, `js/app.js`, `js/guestbook-api.js`, 별도로 준비한 `js/guestbook-config.local.json`, `assets/icon.png`를 기존 상대 경로에 맞춰 업로드합니다. 예시 설정과 `infra/`는 정적 사이트 실행에 필요하지 않습니다.
-
-### AWS 재배포 절차
-
-1. `portfolio` 프로필의 인증과 기본 리전 `ap-northeast-2`를 확인합니다. 아래 명령은 `aws`가 PATH에 있다고 가정합니다. Windows에서 경로를 직접 지정할 때는 `& 'C:/Program Files/Amazon/AWSCLIV2/aws.exe'`를 사용합니다.
-2. 기존 버킷 `amzn-s3-personal-portfolio-383418747790-ap-northeast-2-an`에 위 6개 파일만 업로드합니다. 아래 예시처럼 각 파일의 상대 경로를 객체 키로 사용합니다. HTML, CSS, JavaScript, JSON, PNG에는 각각 `text/html; charset=utf-8`, `text/css; charset=utf-8`, `text/javascript; charset=utf-8`, `application/json`, `image/png`를 지정합니다. 설정 JSON에는 `Cache-Control: no-store`를 지정합니다.
-3. 업로드가 모두 성공하면 기존 CloudFront 배포에서 `/*`를 무효화하고 완료까지 기다립니다. 배포 URL에서 정적 파일과 방명록 흐름을 확인합니다.
-
-```powershell
-aws s3api put-object --profile portfolio --region ap-northeast-2 --bucket amzn-s3-personal-portfolio-383418747790-ap-northeast-2-an --key index.html --body index.html --content-type 'text/html; charset=utf-8' --cache-control no-cache --expected-bucket-owner 383418747790
-
-$invalidationId = aws cloudfront create-invalidation --profile portfolio --distribution-id E2MY3JQFQ8TRPC --paths '/*' --query 'Invalidation.Id' --output text
-aws cloudfront wait invalidation-completed --profile portfolio --distribution-id E2MY3JQFQ8TRPC --id $invalidationId
-```
-
-### 3주차 배포 결과
-
-2026-11-29에 프런트엔드 커밋 `16efbfba79f24949637d437aaf15cc3252a0b24f` 기준으로 6개 파일을 배포했습니다. CloudFront 캐시 무효화 `I2NUS4HCNLDYKPI31SQOYQA50X`가 완료됐습니다. [배포 사이트](https://dzzl836s5x596.cloudfront.net/)
-
-CloudFront에서 6개 파일 모두 HTTP 200과 예상 Content-Type을 반환했습니다. 실제 방명록 등록, 등록 직후 목록 갱신, 새로고침 후 재조회, 최신순 정렬 및 더 보기(10건 → 12건)를 확인했습니다. 버킷의 Public Access Block 4개 항목이 활성화되어 있었고, S3의 HTML 및 설정 JSON에 대한 익명 직접 요청은 HTTP 403을 반환했습니다.
-
-## 내용 수정
-
-- `index.html`에서 이름, 소개, 프로젝트, 연락처를 수정할 수 있습니다. 이름을 바꾸면 브라우저 탭에 표시되는 제목도 함께 수정합니다.
-- `css/style.css`에서 색상과 레이아웃을, `js/app.js`에서 메뉴의 선택 상태 표시를 수정할 수 있습니다.
-- `assets/`에 파비콘 등 정적 이미지를 둡니다. 이미지를 추가할 때는 `index.html`에서 상대 경로로 연결합니다.
+- [인프라 가이드](infra/README.md) — AppSync 스키마·리졸버 적용, API 테스트, AWS 재배포 절차
+- [DEBUG_LOG.md](DEBUG_LOG.md) — 로컬 전용 디버깅 이력. GitHub에는 게시되지 않습니다.

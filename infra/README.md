@@ -63,3 +63,60 @@ query ListGuestbookEntries($nextToken: String) {
 - 데이터 소스에서 오류를 반환하면 등록은 `GuestbookWriteError`, 조회는 `GuestbookReadError`로 응답합니다.
 
 저장소 단계에서는 로컬 검토를 수행합니다. AWS AppSync 런타임 및 실제 DynamoDB 연동 검증은 위 콘솔 절차를 실행한 뒤 기록합니다.
+
+## 기존 AWS 환경에 재배포
+
+프로젝트 루트에서 실행합니다. AWS CLI 프로필은 `portfolio`, 리전은 `ap-northeast-2`입니다. 아래 자리표시자 세 개에는 기존 S3 버킷명, 버킷 소유 계정 ID, CloudFront 배포 ID를 각각 입력합니다.
+
+### 배포 파일과 Content-Type
+
+| 객체 키 및 로컬 경로 | Content-Type |
+| --- | --- |
+| `index.html` | `text/html; charset=utf-8` |
+| `css/style.css` | `text/css; charset=utf-8` |
+| `js/app.js` | `text/javascript; charset=utf-8` |
+| `js/guestbook-api.js` | `text/javascript; charset=utf-8` |
+| `js/guestbook-config.local.json` | `application/json` |
+| `assets/icon.png` | `image/png` |
+
+[예시 설정](../js/guestbook-config.example.json)을 바탕으로 로컬 설정을 준비합니다. Git 관리 파일, 인프라 코드, 디버깅 기록, 예시 설정은 배포 대상에서 제외합니다. 아래 명령은 지정된 객체만 업로드하며 기존 객체는 삭제하지 않습니다.
+
+```powershell
+$awsCli = 'C:/Program Files/Amazon/AWSCLIV2/aws.exe'
+$bucket = '<기존 S3 버킷명>'
+$bucketOwner = '<S3 버킷 소유 계정 ID>'
+$distribution = '<기존 CloudFront 배포 ID>'
+$commonArgs = @('--profile', 'portfolio', '--region', 'ap-northeast-2', '--no-cli-pager')
+
+& $awsCli sts get-caller-identity @commonArgs
+if ($LASTEXITCODE -ne 0) { throw 'AWS 인증 확인 실패' }
+
+$files = [ordered]@{
+  'assets/icon.png' = 'image/png'
+  'css/style.css' = 'text/css; charset=utf-8'
+  'js/guestbook-api.js' = 'text/javascript; charset=utf-8'
+  'js/app.js' = 'text/javascript; charset=utf-8'
+  'js/guestbook-config.local.json' = 'application/json'
+  'index.html' = 'text/html; charset=utf-8'
+}
+
+foreach ($path in $files.Keys) {
+  if (!(Test-Path -LiteralPath $path -PathType Leaf)) { throw "배포 파일 누락 - $path" }
+}
+
+foreach ($path in $files.Keys) {
+  $cacheControl = if ($path -eq 'js/guestbook-config.local.json') { 'no-store' } else { 'no-cache' }
+  & $awsCli s3api put-object @commonArgs --bucket $bucket --key $path --body $path --content-type $files[$path] --cache-control $cacheControl --expected-bucket-owner $bucketOwner
+  if ($LASTEXITCODE -ne 0) { throw "업로드 실패 - $path" }
+}
+
+$invalidationId = & $awsCli cloudfront create-invalidation @commonArgs --distribution-id $distribution --paths '/*' --query 'Invalidation.Id' --output text
+if ($LASTEXITCODE -ne 0 -or !$invalidationId) { throw '캐시 무효화 요청 실패' }
+
+& $awsCli cloudfront wait invalidation-completed @commonArgs --distribution-id $distribution --id $invalidationId
+if ($LASTEXITCODE -ne 0) { throw '캐시 무효화 완료를 확인하지 못했습니다.' }
+
+& $awsCli cloudfront get-invalidation @commonArgs --distribution-id $distribution --id $invalidationId --query 'Invalidation.{Id:Id,Status:Status}'
+```
+
+배포 URL에서 파일별 HTTP 상태와 Content-Type, 방명록 등록·조회·페이지네이션, S3 익명 직접 접근 차단을 확인합니다. 설정 JSON의 응답 본문과 API Key 요청 헤더는 실행 기록과 화면 캡처에서 제외합니다.
